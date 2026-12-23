@@ -1,0 +1,155 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum SiteStatus {
+  ONGOING
+  COMPLETED
+}
+
+enum ClientPaymentMode {
+  CASH
+  UPI
+  CHEQUE
+}
+
+enum AttendanceStatus {
+  PRESENT
+  HALF_DAY
+  ABSENT
+}
+
+enum WorkerPaymentType {
+  ADVANCE
+  SALARY
+  BONUS
+}
+
+enum WorkerPaymentMode {
+  CASH
+  UPI
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String
+  phone     String   @unique
+  username  String?  @unique
+  pinHash   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Site {
+  id             Int        @id @default(autoincrement())
+  clientName     String
+  clientPhone    String
+  address        String
+  contractAmount BigInt     // Stored in integer paise (₹1 = 100 paise)
+  startDate      DateTime   @db.Date
+  endDate        DateTime?  @db.Date
+  status         SiteStatus @default(ONGOING)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  clientPayments ClientPayment[]
+  attendances    Attendance[]
+  workerPayments WorkerPayment[]
+  expenses       Expense[]
+
+  @@index([status])
+  @@index([startDate])
+}
+
+model ClientPayment {
+  id        Int               @id @default(autoincrement())
+  siteId    Int
+  amount    BigInt            // Stored in integer paise
+  date      DateTime          @db.Date
+  mode      ClientPaymentMode
+  note      String?
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@index([siteId])
+  @@index([date])
+}
+
+model Worker {
+  id        Int      @id @default(autoincrement())
+  name      String
+  phone     String
+  role      String   // Mason, Helper, Carpenter, Painter, Electrician, etc.
+  dailyWage BigInt   // Stored in integer paise
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  attendances    Attendance[]
+  workerPayments WorkerPayment[]
+
+  @@index([isActive])
+}
+
+model Attendance {
+  id        Int              @id @default(autoincrement())
+  workerId  Int
+  siteId    Int
+  date      DateTime         @db.Date
+  status    AttendanceStatus
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  worker Worker @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  site   Site   @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@unique([workerId, date])
+  @@index([siteId])
+  @@index([workerId])
+  @@index([date])
+}
+
+model WorkerPayment {
+  id        Int               @id @default(autoincrement())
+  workerId  Int
+  siteId    Int?
+  amount    BigInt            // Stored in integer paise
+  date      DateTime          @db.Date
+  type      WorkerPaymentType
+  mode      WorkerPaymentMode
+  note      String?
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  worker Worker @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  site   Site?  @relation(fields: [siteId], references: [id], onDelete: SetNull)
+
+  @@index([workerId])
+  @@index([siteId])
+  @@index([date])
+}
+
+model Expense {
+  id           Int      @id @default(autoincrement())
+  siteId       Int
+  itemName     String
+  amount       BigInt   // Stored in integer paise
+  date         DateTime @db.Date
+  shopName     String
+  category     String
+  billPhotoUrl String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@index([siteId])
+  @@index([date])
+}
