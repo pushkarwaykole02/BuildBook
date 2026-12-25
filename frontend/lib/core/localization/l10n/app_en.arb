@@ -208,6 +208,22 @@
   "statusPresent": "Present",
   "statusHalfDay": "Half-day",
   "statusAbsent": "Absent",
+  "fullDayAddButton": "Full day +1",
+  "halfDayAddButton": "Half day +0.5",
+  "dayValueTotal": "{days} day",
+  "@dayValueTotal": {
+    "placeholders": {
+      "days": { "type": "String" }
+    }
+  },
+  "dayValueTapHint": "Tap buttons to add",
+  "todayAttendanceDaysSummary": "Working: {workers} • Total: {days} day",
+  "@todayAttendanceDaysSummary": {
+    "placeholders": {
+      "workers": { "type": "int" },
+      "days": { "type": "String" }
+    }
+  },
   "markAllPresent": "Mark All Present",
   "saveAttendance": "Save Attendance",
   "attendanceSavedSuccess": "Attendance saved ({count} workers)",

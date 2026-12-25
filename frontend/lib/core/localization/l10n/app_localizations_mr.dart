@@ -531,6 +531,25 @@ class AppLocalizationsMr extends AppLocalizations {
   String get statusAbsent => 'गैरहजर';
 
   @override
+  String get fullDayAddButton => 'पूर्ण दिवस +1';
+
+  @override
+  String get halfDayAddButton => 'अर्धा दिवस +0.5';
+
+  @override
+  String dayValueTotal(String days) {
+    return '$days दिवस';
+  }
+
+  @override
+  String get dayValueTapHint => 'जोडण्यासाठी बटण दाबा';
+
+  @override
+  String todayAttendanceDaysSummary(int workers, String days) {
+    return 'कामावर: $workers • एकूण: $days दिवस';
+  }
+
+  @override
   String get markAllPresent => 'सर्व हजर करा';
 
   @override

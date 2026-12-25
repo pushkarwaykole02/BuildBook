@@ -32,10 +32,13 @@ test('date and money utilities handle integer paise and calendar dates accuratel
   assert.equal(range.startStr, '2026-02-01');
   assert.equal(range.endStr, '2026-02-28');
 
-  // ₹850 = 85000 paise
-  assert.equal(toNumber(calcAttendanceWagePaise('PRESENT', 85000n)), 85000);
-  assert.equal(toNumber(calcAttendanceWagePaise('HALF_DAY', 85000n)), 42500);
-  assert.equal(toNumber(calcAttendanceWagePaise('ABSENT', 85000n)), 0);
+  // ₹850 = 85000 paise, ₹900 = 90000 paise
+  assert.equal(toNumber(calcAttendanceWagePaise(1, 85000n)), 85000);
+  assert.equal(toNumber(calcAttendanceWagePaise(0.5, 85000n)), 42500);
+  assert.equal(toNumber(calcAttendanceWagePaise(1.5, 90000n)), 135000);
+  assert.equal(toNumber(calcAttendanceWagePaise(2, 90000n)), 180000);
+  assert.equal(toNumber(calcAttendanceWagePaise(3, 90000n)), 270000);
+  assert.equal(toNumber(calcAttendanceWagePaise(0, 85000n)), 0);
 });
 
 test('worker statement computes month earnings, absent dates, advance carry-forward, and zeroing salary', () => {
@@ -50,16 +53,16 @@ test('worker statement computes month earnings, absent dates, advance carry-forw
     updatedAt: new Date(),
   };
 
-  // March: 2 PRESENT (₹2,000), 1 HALF_DAY (₹500), 1 ABSENT -> earned ₹2,500; advance ₹4,000 -> -₹1,500 advance given
-  // April: 3 PRESENT (₹3,000) -> with -₹1,500 carried forward, remaining = ₹1,500 to pay
+  // March: 1 full + 1 day of 1.5 + 1 half-day (0.5) + 1 absent (0) -> 3.0 days = ₹3,000; advance ₹4,000 -> -₹1,000 advance given
+  // April: 3 full days (₹3,000) -> with -₹1,000 carried forward, remaining = ₹2,000 to pay
   const attendances = [
-    { id: 1, workerId: 1, siteId: 1, date: parseDateOnly('2026-03-01'), status: 'PRESENT', site: { clientName: 'Site A' } },
-    { id: 2, workerId: 1, siteId: 1, date: parseDateOnly('2026-03-02'), status: 'PRESENT', site: { clientName: 'Site A' } },
-    { id: 3, workerId: 1, siteId: 1, date: parseDateOnly('2026-03-03'), status: 'HALF_DAY', site: { clientName: 'Site A' } },
-    { id: 4, workerId: 1, siteId: 1, date: parseDateOnly('2026-03-04'), status: 'ABSENT', site: { clientName: 'Site A' } },
-    { id: 5, workerId: 1, siteId: 1, date: parseDateOnly('2026-04-01'), status: 'PRESENT', site: { clientName: 'Site A' } },
-    { id: 6, workerId: 1, siteId: 1, date: parseDateOnly('2026-04-02'), status: 'PRESENT', site: { clientName: 'Site A' } },
-    { id: 7, workerId: 1, siteId: 1, date: parseDateOnly('2026-04-03'), status: 'PRESENT', site: { clientName: 'Site A' } },
+    { id: 1, workerId: 1, siteId: 1, date: parseDateOnly('2026-03-01'), dayValue: 1, site: { clientName: 'Site A' } },
+    { id: 2, workerId: 1, siteId: 1, date: parseDateOnly('2026-03-02'), dayValue: 1.5, site: { clientName: 'Site A' } },
+    { id: 3, workerId: 1, siteId: 1, date: parseDateOnly('2026-03-03'), dayValue: 0.5, site: { clientName: 'Site A' } },
+    { id: 4, workerId: 1, siteId: 1, date: parseDateOnly('2026-03-04'), dayValue: 0, site: { clientName: 'Site A' } },
+    { id: 5, workerId: 1, siteId: 1, date: parseDateOnly('2026-04-01'), dayValue: 1, site: { clientName: 'Site A' } },
+    { id: 6, workerId: 1, siteId: 1, date: parseDateOnly('2026-04-02'), dayValue: 1, site: { clientName: 'Site A' } },
+    { id: 7, workerId: 1, siteId: 1, date: parseDateOnly('2026-04-03'), dayValue: 1, site: { clientName: 'Site A' } },
   ];
 
   const payments = [
@@ -84,15 +87,15 @@ test('worker statement computes month earnings, absent dates, advance carry-forw
   });
 
   assert.equal(marchStatement.presentDays, 2);
-  assert.equal(marchStatement.halfDays, 1);
+  assert.equal(marchStatement.halfDays, 2);
   assert.equal(marchStatement.absentDays, 1);
   assert.deepEqual(marchStatement.absentDates, ['2026-03-04']);
-  assert.equal(marchStatement.totalDaysWorked, 2.5);
-  assert.equal(marchStatement.earnedPaise, 250000);
+  assert.equal(marchStatement.totalDaysWorked, 3);
+  assert.equal(marchStatement.earnedPaise, 300000);
   assert.equal(marchStatement.totalPaidPaise, 400000);
-  assert.equal(marchStatement.remainingPaise, -150000);
+  assert.equal(marchStatement.remainingPaise, -100000);
   assert.equal(marchStatement.isAdvanceGiven, true);
-  assert.equal(marchStatement.advanceGivenPaise, 150000);
+  assert.equal(marchStatement.advanceGivenPaise, 100000);
   assert.equal(marchStatement.salaryToPayPaise, 0);
 
   const aprilStatementBeforeSalary = computeWorkerStatementData({
@@ -102,21 +105,21 @@ test('worker statement computes month earnings, absent dates, advance carry-forw
     payments,
   });
 
-  assert.equal(aprilStatementBeforeSalary.openingBalancePaise, -150000);
-  assert.equal(aprilStatementBeforeSalary.carryForwardAdvancePaise, 150000);
+  assert.equal(aprilStatementBeforeSalary.openingBalancePaise, -100000);
+  assert.equal(aprilStatementBeforeSalary.carryForwardAdvancePaise, 100000);
   assert.equal(aprilStatementBeforeSalary.earnedPaise, 300000);
-  assert.equal(aprilStatementBeforeSalary.remainingPaise, 150000);
+  assert.equal(aprilStatementBeforeSalary.remainingPaise, 200000);
   assert.equal(aprilStatementBeforeSalary.isAdvanceGiven, false);
-  assert.equal(aprilStatementBeforeSalary.salaryToPayPaise, 150000);
+  assert.equal(aprilStatementBeforeSalary.salaryToPayPaise, 200000);
 
-  // Recording a salary payment of ₹1,500 brings April balance to zero
+  // Recording a salary payment of ₹2,000 brings April balance to zero
   const paymentsAfterSalary = [
     ...payments,
     {
       id: 11,
       workerId: 1,
       siteId: 1,
-      amount: 150000n,
+      amount: 200000n,
       date: parseDateOnly('2026-04-30'),
       type: 'SALARY',
       mode: 'UPI',
@@ -150,8 +153,8 @@ test('profit report computes site actual/expected profit, balances, and date fil
         { amount: 10000000n, date: parseDateOnly('2026-12-05') }, // ₹1,00,000
       ],
       attendances: [
-        { date: parseDateOnly('2026-11-15'), status: 'PRESENT', worker: { dailyWage: 100000n } },
-        { date: parseDateOnly('2026-12-02'), status: 'HALF_DAY', worker: { dailyWage: 100000n } },
+        { date: parseDateOnly('2026-11-15'), dayValue: 1, worker: { dailyWage: 100000n } },
+        { date: parseDateOnly('2026-12-02'), dayValue: 1.5, worker: { dailyWage: 100000n } },
       ],
       expenses: [
         { amount: 2500000n, date: parseDateOnly('2026-12-03') }, // ₹25,000
@@ -167,13 +170,13 @@ test('profit report computes site actual/expected profit, balances, and date fil
   assert.equal(decReport.sites.length, 1);
   const s = decReport.sites[0];
   assert.equal(s.receivedPaise, 10000000); // ₹1,00,000 in Dec
-  assert.equal(s.wagesPaise, 50000); // ₹500 in Dec
+  assert.equal(s.wagesPaise, 150000); // ₹1,500 in Dec (1.5 x ₹1,000)
   assert.equal(s.expensesPaise, 2500000); // ₹25,000 in Dec
-  assert.equal(s.actualProfitPaise, 7450000); // 100000 - (500 + 25000) = ₹74,500
+  assert.equal(s.actualProfitPaise, 7350000); // 100000 - (1500 + 25000) = ₹73,500
   // Lifetime balance & expected profit
   assert.equal(s.balancePaise, 15000000); // 400000 - 250000 = ₹1,50,000
-  assert.equal(s.expectedProfitPaise, 37350000); // 400000 - (1500 + 25000) = ₹3,73,500
-  assert.equal(decReport.overallActualProfitPaise, 7450000);
+  assert.equal(s.expectedProfitPaise, 37250000); // 400000 - (2500 + 25000) = ₹3,72,500
+  assert.equal(decReport.overallActualProfitPaise, 7350000);
 });
 
 test('HTTP endpoints: health check, JWT protection, login, and validation', async (t) => {
@@ -258,4 +261,31 @@ test('HTTP endpoints: health check, JWT protection, login, and validation', asyn
   assert.equal(invalidSiteRes.status, 400);
   const invalidSiteJson = await invalidSiteRes.json();
   assert.equal(invalidSiteJson.error.code, 'VALIDATION_ERROR');
+
+  // Attendance bulk validation rejects out-of-range or non-0.5-step dayValue
+  const invalidAttStepRes = await fetch(`${baseUrl}/api/attendance/bulk`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${loginJson.token}`,
+    },
+    body: JSON.stringify({
+      date: '2026-12-23',
+      entries: [{ workerId: 1, siteId: 1, dayValue: 1.3 }],
+    }),
+  });
+  assert.equal(invalidAttStepRes.status, 400);
+
+  const invalidAttMaxRes = await fetch(`${baseUrl}/api/attendance/bulk`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${loginJson.token}`,
+    },
+    body: JSON.stringify({
+      date: '2026-12-23',
+      entries: [{ workerId: 1, siteId: 1, dayValue: 3.5 }],
+    }),
+  });
+  assert.equal(invalidAttMaxRes.status, 400);
 });

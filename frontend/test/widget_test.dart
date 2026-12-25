@@ -8,6 +8,8 @@ import 'package:buildbook/core/localization/l10n/app_localizations.dart';
 import 'package:buildbook/core/localization/locale_provider.dart';
 import 'package:buildbook/core/network/dio_client.dart';
 import 'package:buildbook/core/utils/indian_currency.dart';
+import 'package:buildbook/features/attendance/presentation/attendance_providers.dart';
+import 'package:buildbook/features/attendance/presentation/attendance_screen.dart';
 import 'package:buildbook/features/reports/domain/profit_report_model.dart';
 import 'package:buildbook/features/reports/presentation/reports_providers.dart';
 import 'package:buildbook/features/reports/presentation/reports_screen.dart';
@@ -140,7 +142,7 @@ void main() {
           'siteId': 1,
           'siteName': 'Sharma Villa',
           'date': '2026-12-18',
-          'status': 'PRESENT',
+          'dayValue': 1.5,
         },
       ],
     });
@@ -148,6 +150,7 @@ void main() {
     expect(detail.worker.isAdvanceGiven, true);
     expect(detail.worker.advanceGivenPaise, 172500);
     expect(detail.recentAttendance.single.siteName, 'Sharma Villa');
+    expect(detail.recentAttendance.single.dayValue, 1.5);
   });
 
   test('WorkerStatementModel parses settlement JSON accurately', () {
@@ -284,5 +287,87 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('AttendanceScreen adds Full day +1 and Half day +0.5 up to 3.0 and supports - and Absent',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+
+    final snapshot = AttendanceDaySnapshot(
+      date: '2026-12-23',
+      sites: const [
+        SiteModel(
+          id: 1,
+          clientName: 'Ashish Mane',
+          clientPhone: '9800000001',
+          address: 'Pune',
+          contractAmountPaise: 50000000,
+          startDate: '2026-12-01',
+          status: 'ONGOING',
+        ),
+      ],
+      workers: const [
+        WorkerModel(
+          id: 1,
+          name: 'Begari',
+          phone: '9800000002',
+          role: 'Helper',
+          dailyWagePaise: 90000, // ₹900/day
+          isActive: true,
+        ),
+      ],
+      recordsForDate: const [],
+      lastKnownSiteByWorker: const {1: 1},
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          attendanceSnapshotProvider.overrideWith((ref) async => snapshot),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: LocaleNotifier.supportedLocales,
+          home: const AttendanceScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Tap Full day +1 -> 1 day
+    await tester.tap(find.text('Full day +1'));
+    await tester.pump();
+    expect(find.text('1 day'), findsOneWidget);
+    expect(find.text('₹900 x 1 = ₹900'), findsOneWidget);
+
+    // Tap Half day +0.5 -> 1.5 day
+    await tester.tap(find.text('Half day +0.5'));
+    await tester.pump();
+    expect(find.text('1.5 day'), findsOneWidget);
+    expect(find.text('₹900 x 1.5 = ₹1,350'), findsOneWidget);
+
+    // Tap [-] -> back to 1 day
+    await tester.tap(find.text('-'));
+    await tester.pump();
+    expect(find.text('1 day'), findsOneWidget);
+    expect(find.text('₹900 x 1 = ₹900'), findsOneWidget);
+
+    // Tap Full day +1 three times -> capped at 3 day
+    await tester.tap(find.text('Full day +1'));
+    await tester.pump();
+    await tester.tap(find.text('Full day +1'));
+    await tester.pump();
+    await tester.tap(find.text('Full day +1'));
+    await tester.pump();
+    expect(find.text('3 day'), findsOneWidget);
+    expect(find.text('₹900 x 3 = ₹2,700'), findsOneWidget);
+
+    // Tap Absent -> resets to 0 day
+    await tester.tap(find.text('Absent'));
+    await tester.pump();
+    expect(find.text('0 day'), findsOneWidget);
+    expect(find.text('₹900 x 0 = ₹0'), findsOneWidget);
   });
 }

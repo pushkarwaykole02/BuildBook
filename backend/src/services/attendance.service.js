@@ -1,7 +1,7 @@
 const prisma = require('../config/prisma');
 const { AppError } = require('../middleware/errorHandler');
 const { parseDateOnly, formatDateOnly } = require('../utils/dates');
-const { toNumber } = require('../utils/money');
+const { toNumber, toDayValue } = require('../utils/money');
 
 function serializeAttendance(att) {
   return {
@@ -9,7 +9,7 @@ function serializeAttendance(att) {
     workerId: att.workerId,
     siteId: att.siteId,
     date: formatDateOnly(att.date),
-    status: att.status,
+    dayValue: toDayValue(att.dayValue),
     worker: att.worker
       ? {
           id: att.worker.id,
@@ -94,13 +94,13 @@ async function bulkMarkAttendance({ date, entries }) {
         },
         update: {
           siteId: entry.siteId,
-          status: entry.status,
+          dayValue: entry.dayValue,
         },
         create: {
           workerId: entry.workerId,
           siteId: entry.siteId,
           date: targetDate,
-          status: entry.status,
+          dayValue: entry.dayValue,
         },
         include: {
           worker: { select: { id: true, name: true, role: true, dailyWage: true, isActive: true } },

@@ -4,7 +4,7 @@ const {
   getTodayIstDateString,
   getMonthRange,
 } = require('../utils/dates');
-const { toNumber, calcAttendanceWagePaise } = require('../utils/money');
+const { toNumber, toDayValue, calcAttendanceWagePaise } = require('../utils/money');
 
 async function getDashboard(dateStr) {
   const todayStr = dateStr || getTodayIstDateString();
@@ -23,9 +23,9 @@ async function getDashboard(dateStr) {
     prisma.attendance.findMany({
       where: {
         date: todayDate,
-        status: { in: ['PRESENT', 'HALF_DAY'] },
+        dayValue: { gt: 0 },
       },
-      select: { status: true, siteId: true, workerId: true },
+      select: { dayValue: true, siteId: true, workerId: true },
     }),
     prisma.site.findMany({
       include: {
@@ -34,7 +34,7 @@ async function getDashboard(dateStr) {
     }),
     prisma.worker.findMany({
       include: {
-        attendances: { select: { status: true } },
+        attendances: { select: { dayValue: true } },
         workerPayments: { select: { amount: true } },
       },
     }),
@@ -55,8 +55,9 @@ async function getDashboard(dateStr) {
   let presentToday = 0;
   let halfDayToday = 0;
   for (const a of todayAttendance) {
-    if (a.status === 'PRESENT') presentToday += 1;
-    else if (a.status === 'HALF_DAY') halfDayToday += 1;
+    const dv = toDayValue(a.dayValue);
+    if (dv >= 1) presentToday += 1;
+    else if (dv === 0.5) halfDayToday += 1;
   }
 
   let totalPendingFromClientsBig = 0n;
@@ -78,7 +79,7 @@ async function getDashboard(dateStr) {
     if (w.isActive) activeWorkersCount += 1;
     let earnedBig = 0n;
     for (const a of w.attendances) {
-      earnedBig += calcAttendanceWagePaise(a.status, w.dailyWage);
+      earnedBig += calcAttendanceWagePaise(a.dayValue, w.dailyWage);
     }
     let paidBig = 0n;
     for (const p of w.workerPayments) {
@@ -97,7 +98,7 @@ async function getDashboard(dateStr) {
 
   let thisMonthWagesBig = 0n;
   for (const a of monthAttendances) {
-    thisMonthWagesBig += calcAttendanceWagePaise(a.status, a.worker.dailyWage);
+    thisMonthWagesBig += calcAttendanceWagePaise(a.dayValue, a.worker.dailyWage);
   }
 
   let thisMonthExpensesBig = 0n;

@@ -32,9 +32,21 @@ class AttendanceScreen extends ConsumerStatefulWidget {
 class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
   String? _hydratedDate;
   final Map<int, int> _siteByWorker = {};
-  final Map<int, String> _statusByWorker = {};
+  final Map<int, double> _dayValueByWorker = {};
   bool _dirty = false;
   bool _saving = false;
+
+  static double _snapHalf(double value) {
+    final clamped = value.clamp(0.0, 3.0);
+    return (clamped * 2).round() / 2.0;
+  }
+
+  static String _formatDayValue(double value) {
+    final snapped = _snapHalf(value);
+    return snapped % 1 == 0
+        ? snapped.toInt().toString()
+        : snapped.toStringAsFixed(1);
+  }
 
   void _syncFromSnapshot(AttendanceDaySnapshot snapshot) {
     if (_hydratedDate == snapshot.date && _dirty) return;
@@ -42,12 +54,12 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
 
     _hydratedDate = snapshot.date;
     _siteByWorker.clear();
-    _statusByWorker.clear();
+    _dayValueByWorker.clear();
     _dirty = false;
 
     for (final rec in snapshot.recordsForDate) {
       _siteByWorker[rec.workerId] = rec.siteId;
-      _statusByWorker[rec.workerId] = rec.status;
+      _dayValueByWorker[rec.workerId] = _snapHalf(rec.dayValue);
     }
 
     for (final w in snapshot.workers) {
@@ -83,7 +95,7 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     setState(() {
       for (final w in workers) {
         _siteByWorker.putIfAbsent(w.id, () => sites.first.id);
-        _statusByWorker[w.id] = 'PRESENT';
+        _dayValueByWorker[w.id] = 1.0;
       }
       _dirty = true;
     });
@@ -93,8 +105,22 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     setState(() {
       for (final w in siteWorkers) {
         _siteByWorker[w.id] = siteId;
-        _statusByWorker[w.id] = 'PRESENT';
+        _dayValueByWorker[w.id] = 1.0;
       }
+      _dirty = true;
+    });
+  }
+
+  void _updateWorkerDayValue(
+    int workerId,
+    int? fallbackSiteId,
+    double nextDayValue,
+  ) {
+    setState(() {
+      if (fallbackSiteId != null) {
+        _siteByWorker[workerId] = fallbackSiteId;
+      }
+      _dayValueByWorker[workerId] = _snapHalf(nextDayValue);
       _dirty = true;
     });
   }
@@ -103,11 +129,15 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
     final l10n = AppLocalizations.of(context);
     final entries = <BulkAttendanceEntry>[];
     for (final w in snapshot.workers) {
-      final status = _statusByWorker[w.id];
+      final dayValue = _dayValueByWorker[w.id];
       final siteId = _siteByWorker[w.id];
-      if (status != null && siteId != null) {
+      if (dayValue != null && siteId != null) {
         entries.add(
-          BulkAttendanceEntry(workerId: w.id, siteId: siteId, status: status),
+          BulkAttendanceEntry(
+            workerId: w.id,
+            siteId: siteId,
+            dayValue: _snapHalf(dayValue),
+          ),
         );
       }
     }
@@ -187,13 +217,14 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
       data: (snapshot) {
         _syncFromSnapshot(snapshot);
 
-        final presentCount = _statusByWorker.values
-            .where((s) => s == 'PRESENT')
+        final workingCount = _dayValueByWorker.values
+            .where((v) => v > 0)
             .length;
-        final halfDayCount = _statusByWorker.values
-            .where((s) => s == 'HALF_DAY')
-            .length;
-        final markedCount = _statusByWorker.length;
+        final totalDaysSum = _dayValueByWorker.values.fold<double>(
+          0.0,
+          (sum, v) => sum + v,
+        );
+        final markedCount = _dayValueByWorker.length;
         final totalWorkers = snapshot.workers.length;
 
         // Group active workers by their assigned site
@@ -258,9 +289,9 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                          l10n.todayAttendanceSummary(
-                            presentCount,
-                            halfDayCount,
+                          l10n.todayAttendanceDaysSummary(
+                            workingCount,
+                            _formatDayValue(totalDaysSum),
                           ),
                           style: AppTypography.labelLg.copyWith(
                             color: AppColors.onPrimary,
@@ -454,19 +485,44 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                                       worker: w,
                                       sites: snapshot.sites,
                                       selectedSiteId: _siteByWorker[w.id],
-                                      selectedStatus: _statusByWorker[w.id],
+                                      dayValue: _dayValueByWorker[w.id],
                                       onSiteChanged: (newSiteId) {
                                         setState(() {
                                           _siteByWorker[w.id] = newSiteId;
                                           _dirty = true;
                                         });
                                       },
-                                      onStatusChanged: (status) {
-                                        setState(() {
-                                          _siteByWorker[w.id] = site.id;
-                                          _statusByWorker[w.id] = status;
-                                          _dirty = true;
-                                        });
+                                      onAddFullDay: () {
+                                        final cur =
+                                            _dayValueByWorker[w.id] ?? 0.0;
+                                        _updateWorkerDayValue(
+                                          w.id,
+                                          site.id,
+                                          cur + 1.0,
+                                        );
+                                      },
+                                      onAddHalfDay: () {
+                                        final cur =
+                                            _dayValueByWorker[w.id] ?? 0.0;
+                                        _updateWorkerDayValue(
+                                          w.id,
+                                          site.id,
+                                          cur + 0.5,
+                                        );
+                                      },
+                                      onMarkAbsent: () => _updateWorkerDayValue(
+                                        w.id,
+                                        site.id,
+                                        0.0,
+                                      ),
+                                      onDecrement: () {
+                                        final cur =
+                                            _dayValueByWorker[w.id] ?? 0.0;
+                                        _updateWorkerDayValue(
+                                          w.id,
+                                          site.id,
+                                          cur - 0.5,
+                                        );
                                       },
                                     ),
                                   ),
@@ -489,22 +545,48 @@ class _AttendanceScreenState extends ConsumerState<AttendanceScreen> {
                                     worker: w,
                                     sites: snapshot.sites,
                                     selectedSiteId: _siteByWorker[w.id],
-                                    selectedStatus: _statusByWorker[w.id],
+                                    dayValue: _dayValueByWorker[w.id],
                                     onSiteChanged: (newSiteId) {
                                       setState(() {
                                         _siteByWorker[w.id] = newSiteId;
                                         _dirty = true;
                                       });
                                     },
-                                    onStatusChanged: (status) {
-                                      setState(() {
-                                        _siteByWorker.putIfAbsent(
-                                          w.id,
-                                          () => snapshot.sites.first.id,
-                                        );
-                                        _statusByWorker[w.id] = status;
-                                        _dirty = true;
-                                      });
+                                    onAddFullDay: () {
+                                      final cur =
+                                          _dayValueByWorker[w.id] ?? 0.0;
+                                      _updateWorkerDayValue(
+                                        w.id,
+                                        _siteByWorker[w.id] ??
+                                            snapshot.sites.first.id,
+                                        cur + 1.0,
+                                      );
+                                    },
+                                    onAddHalfDay: () {
+                                      final cur =
+                                          _dayValueByWorker[w.id] ?? 0.0;
+                                      _updateWorkerDayValue(
+                                        w.id,
+                                        _siteByWorker[w.id] ??
+                                            snapshot.sites.first.id,
+                                        cur + 0.5,
+                                      );
+                                    },
+                                    onMarkAbsent: () => _updateWorkerDayValue(
+                                      w.id,
+                                      _siteByWorker[w.id] ??
+                                          snapshot.sites.first.id,
+                                      0.0,
+                                    ),
+                                    onDecrement: () {
+                                      final cur =
+                                          _dayValueByWorker[w.id] ?? 0.0;
+                                      _updateWorkerDayValue(
+                                        w.id,
+                                        _siteByWorker[w.id] ??
+                                            snapshot.sites.first.id,
+                                        cur - 0.5,
+                                      );
                                     },
                                   ),
                                 ),
@@ -527,21 +609,41 @@ class _WorkerAttendanceCard extends StatelessWidget {
     required this.worker,
     required this.sites,
     required this.selectedSiteId,
-    required this.selectedStatus,
+    required this.dayValue,
     required this.onSiteChanged,
-    required this.onStatusChanged,
+    required this.onAddFullDay,
+    required this.onAddHalfDay,
+    required this.onMarkAbsent,
+    required this.onDecrement,
   });
 
   final WorkerModel worker;
   final List<SiteModel> sites;
   final int? selectedSiteId;
-  final String? selectedStatus;
+  final double? dayValue;
   final ValueChanged<int> onSiteChanged;
-  final ValueChanged<String> onStatusChanged;
+  final VoidCallback onAddFullDay;
+  final VoidCallback onAddHalfDay;
+  final VoidCallback onMarkAbsent;
+  final VoidCallback onDecrement;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final currentDay = dayValue;
+    final snapped = currentDay == null ? null : (currentDay * 2).round() / 2.0;
+    final hasValue = snapped != null;
+    final halves = snapped == null ? 0 : (snapped * 2).round();
+    final dayStr = snapped == null
+        ? ''
+        : (snapped % 1 == 0
+              ? snapped.toInt().toString()
+              : snapped.toStringAsFixed(1));
+    final earnedPaise = (worker.dailyWagePaise * halves) ~/ 2;
+    final canDecrement = snapped != null && snapped > 0;
+    final isFullSelected = snapped != null && snapped >= 1.0;
+    final isHalfSelected = snapped != null && snapped > 0 && halves % 2 == 1;
+    final isAbsentSelected = snapped != null && snapped == 0.0;
 
     return TactileCard(
       child: Column(
@@ -601,35 +703,106 @@ class _WorkerAttendanceCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.gutterMd),
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.gutterMd,
+              vertical: AppSpacing.gutterSm,
+            ),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceContainerLow,
+              borderRadius: AppRadius.mdAll,
+            ),
+            child: Row(
+              children: [
+                Text(
+                  hasValue
+                      ? l10n.dayValueTotal(dayStr)
+                      : l10n.dayValueTapHint,
+                  style: hasValue
+                      ? AppTypography.headlineMd.copyWith(
+                          color: isAbsentSelected
+                              ? AppColors.error
+                              : AppColors.primary,
+                        )
+                      : AppTypography.bodyMd.copyWith(
+                          color: AppColors.onSurfaceVariant,
+                        ),
+                ),
+                const SizedBox(width: AppSpacing.gutterSm),
+                if (hasValue)
+                  Expanded(
+                    child: Text(
+                      '${formatIndianRupees(worker.dailyWagePaise)} x $dayStr = ${formatIndianRupees(earnedPaise)}',
+                      textAlign: TextAlign.end,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.labelLg.copyWith(
+                        color: isAbsentSelected
+                            ? AppColors.error
+                            : AppColors.success,
+                      ),
+                    ),
+                  )
+                else
+                  const Spacer(),
+                const SizedBox(width: AppSpacing.gutterSm),
+                Material(
+                  color: canDecrement
+                      ? AppColors.surfaceContainerHigh
+                      : AppColors.surfaceContainer,
+                  borderRadius: AppRadius.smAll,
+                  child: InkWell(
+                    onTap: canDecrement ? onDecrement : null,
+                    borderRadius: AppRadius.smAll,
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      alignment: Alignment.center,
+                      child: Text(
+                        '-',
+                        style: AppTypography.titleLg.copyWith(
+                          color: canDecrement
+                              ? AppColors.primary
+                              : AppColors.outlineVariant,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.gutterSm),
           Row(
             children: [
               Expanded(
                 child: _AttendanceStatusBtn(
-                  label: l10n.statusPresent,
-                  selected: selectedStatus == 'PRESENT',
+                  label: l10n.fullDayAddButton,
+                  selected: isFullSelected,
                   activeBg: AppColors.success,
                   activeFg: AppColors.onSuccess,
-                  onTap: () => onStatusChanged('PRESENT'),
+                  onTap: onAddFullDay,
                 ),
               ),
               const SizedBox(width: AppSpacing.gutterSm),
               Expanded(
                 child: _AttendanceStatusBtn(
-                  label: l10n.statusHalfDay,
-                  selected: selectedStatus == 'HALF_DAY',
+                  label: l10n.halfDayAddButton,
+                  selected: isHalfSelected,
                   activeBg: AppColors.warning,
                   activeFg: AppColors.onWarning,
-                  onTap: () => onStatusChanged('HALF_DAY'),
+                  onTap: onAddHalfDay,
                 ),
               ),
               const SizedBox(width: AppSpacing.gutterSm),
               Expanded(
                 child: _AttendanceStatusBtn(
                   label: l10n.statusAbsent,
-                  selected: selectedStatus == 'ABSENT',
+                  selected: isAbsentSelected,
                   activeBg: AppColors.error,
                   activeFg: AppColors.onError,
-                  onTap: () => onStatusChanged('ABSENT'),
+                  onTap: onMarkAbsent,
                 ),
               ),
             ],

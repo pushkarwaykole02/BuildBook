@@ -17,16 +17,26 @@ function toNumber(val) {
 }
 
 /**
- * Calculate wage earned in paise for one attendance status using BigInt arithmetic.
+ * Normalize a Prisma Decimal / numeric / string dayValue (0..3 in 0.5 steps) to a JS number.
  */
-function calcAttendanceWagePaise(status, dailyWagePaise) {
+function toDayValue(val) {
+  if (val === null || val === undefined) return 0;
+  const num = Number(val);
+  if (!Number.isFinite(num)) return 0;
+  return Math.round(num * 2) / 2;
+}
+
+/**
+ * Calculate wage earned in paise for one dayValue (0..3 in 0.5 steps) using BigInt arithmetic.
+ */
+function calcAttendanceWagePaise(dayValue, dailyWagePaise) {
+  const halves = BigInt(Math.round(toDayValue(dayValue) * 2));
   const wage = BigInt(dailyWagePaise);
-  if (status === 'PRESENT') return wage;
-  if (status === 'HALF_DAY') return wage / 2n;
-  return 0n;
+  return (wage * halves) / 2n;
 }
 
 module.exports = {
   toNumber,
+  toDayValue,
   calcAttendanceWagePaise,
 };

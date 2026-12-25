@@ -102,7 +102,7 @@ class WorkerAttendanceItemModel {
     required this.siteId,
     this.siteName,
     required this.date,
-    required this.status,
+    required this.dayValue,
   });
 
   final int id;
@@ -110,7 +110,7 @@ class WorkerAttendanceItemModel {
   final int siteId;
   final String? siteName;
   final String date;
-  final String status; // PRESENT | HALF_DAY | ABSENT
+  final double dayValue; // 0 to 3 in 0.5 steps
 
   factory WorkerAttendanceItemModel.fromJson(Map<String, dynamic> json) {
     return WorkerAttendanceItemModel(
@@ -119,7 +119,7 @@ class WorkerAttendanceItemModel {
       siteId: (json['siteId'] as num).toInt(),
       siteName: json['siteName'] as String?,
       date: json['date'] as String,
-      status: json['status'] as String,
+      dayValue: (json['dayValue'] as num).toDouble(),
     );
   }
 }

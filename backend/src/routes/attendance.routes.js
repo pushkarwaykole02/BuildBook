@@ -26,7 +26,13 @@ const bulkBodySchema = z.object({
       z.object({
         workerId: z.number().int().positive(),
         siteId: z.number().int().positive(),
-        status: z.enum(['PRESENT', 'HALF_DAY', 'ABSENT']),
+        dayValue: z
+          .number()
+          .min(0, 'dayValue must be between 0 and 3')
+          .max(3, 'dayValue must be between 0 and 3')
+          .refine((v) => Number.isInteger(v * 2), {
+            message: 'dayValue must be a multiple of 0.5 (0 to 3)',
+          }),
       })
     )
     .min(1, 'At least one attendance entry is required')

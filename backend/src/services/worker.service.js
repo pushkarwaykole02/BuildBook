@@ -5,7 +5,7 @@ const {
   getCurrentIstMonthString,
   getMonthRange,
 } = require('../utils/dates');
-const { toNumber, calcAttendanceWagePaise } = require('../utils/money');
+const { toNumber, toDayValue, calcAttendanceWagePaise } = require('../utils/money');
 
 function serializeWorker(w) {
   return {
@@ -25,12 +25,19 @@ function computeWorkerBalanceFromRecords(dailyWage, attendances, payments) {
   let presentDays = 0;
   let halfDays = 0;
   let absentDays = 0;
+  let totalDaysHalves = 0;
 
   for (const att of attendances) {
-    earnedBig += calcAttendanceWagePaise(att.status, dailyWage);
-    if (att.status === 'PRESENT') presentDays += 1;
-    else if (att.status === 'HALF_DAY') halfDays += 1;
-    else absentDays += 1;
+    const dayVal = toDayValue(att.dayValue);
+    const halves = Math.round(dayVal * 2);
+    earnedBig += calcAttendanceWagePaise(dayVal, dailyWage);
+    totalDaysHalves += halves;
+    if (dayVal === 0) {
+      absentDays += 1;
+    } else {
+      presentDays += Math.floor(dayVal);
+      if (halves % 2 === 1) halfDays += 1;
+    }
   }
 
   let paidBig = 0n;
@@ -45,7 +52,7 @@ function computeWorkerBalanceFromRecords(dailyWage, attendances, payments) {
     presentDays,
     halfDays,
     absentDays,
-    totalDaysWorked: presentDays + halfDays * 0.5,
+    totalDaysWorked: totalDaysHalves / 2,
     totalEarnedPaise: toNumber(earnedBig),
     totalPaidPaise: toNumber(paidBig),
     remainingPaise,
@@ -65,28 +72,33 @@ function computeWorkerStatementData({ worker, month, attendances, payments }) {
   let presentDays = 0;
   let halfDays = 0;
   let absentDays = 0;
+  let totalDaysHalves = 0;
   const absentDates = [];
   const attendanceRecords = [];
   let earnedThisMonthBig = 0n;
 
   for (const att of attendances) {
     const attDateStr = formatDateOnly(att.date);
+    const dayVal = toDayValue(att.dayValue);
     if (attDateStr < startStr) {
-      earnedBeforeBig += calcAttendanceWagePaise(att.status, dailyWage);
+      earnedBeforeBig += calcAttendanceWagePaise(dayVal, dailyWage);
     } else if (attDateStr <= endStr) {
-      const wageForDay = calcAttendanceWagePaise(att.status, dailyWage);
+      const wageForDay = calcAttendanceWagePaise(dayVal, dailyWage);
+      const halves = Math.round(dayVal * 2);
       earnedThisMonthBig += wageForDay;
-      if (att.status === 'PRESENT') presentDays += 1;
-      else if (att.status === 'HALF_DAY') halfDays += 1;
-      else {
+      totalDaysHalves += halves;
+      if (dayVal === 0) {
         absentDays += 1;
         absentDates.push(attDateStr);
+      } else {
+        presentDays += Math.floor(dayVal);
+        if (halves % 2 === 1) halfDays += 1;
       }
 
       attendanceRecords.push({
         id: att.id,
         date: attDateStr,
-        status: att.status,
+        dayValue: dayVal,
         siteId: att.siteId,
         siteName: att.site ? att.site.clientName : undefined,
         earnedPaise: toNumber(wageForDay),
@@ -144,7 +156,7 @@ function computeWorkerStatementData({ worker, month, attendances, payments }) {
     presentDays,
     halfDays,
     absentDays,
-    totalDaysWorked: presentDays + halfDays * 0.5,
+    totalDaysWorked: totalDaysHalves / 2,
     absentDates,
     attendanceRecords,
     openingBalancePaise,
@@ -185,7 +197,7 @@ async function listWorkers({ isActive, role, search } = {}) {
     where,
     orderBy: [{ isActive: 'desc' }, { name: 'asc' }],
     include: {
-      attendances: { select: { status: true } },
+      attendances: { select: { dayValue: true } },
       workerPayments: { select: { amount: true } },
     },
   });
@@ -246,7 +258,7 @@ async function getWorkerById(id) {
     siteId: a.siteId,
     siteName: a.site ? a.site.clientName : null,
     date: formatDateOnly(a.date),
-    status: a.status,
+    dayValue: toDayValue(a.dayValue),
   }));
 
   return {

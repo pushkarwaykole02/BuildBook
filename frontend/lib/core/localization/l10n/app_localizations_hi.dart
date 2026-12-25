@@ -530,6 +530,25 @@ class AppLocalizationsHi extends AppLocalizations {
   String get statusAbsent => 'गैरहाजिर';
 
   @override
+  String get fullDayAddButton => 'पूरा दिन +1';
+
+  @override
+  String get halfDayAddButton => 'आधा दिन +0.5';
+
+  @override
+  String dayValueTotal(String days) {
+    return '$days दिन';
+  }
+
+  @override
+  String get dayValueTapHint => 'जोड़ने के लिए बटन दबाएं';
+
+  @override
+  String todayAttendanceDaysSummary(int workers, String days) {
+    return 'काम पर: $workers • कुल: $days दिन';
+  }
+
+  @override
   String get markAllPresent => 'सभी को हाजिर करें';
 
   @override

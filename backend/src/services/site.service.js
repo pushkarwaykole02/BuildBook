@@ -1,7 +1,7 @@
 const prisma = require('../config/prisma');
 const { AppError } = require('../middleware/errorHandler');
 const { parseDateOnly, formatDateOnly } = require('../utils/dates');
-const { toNumber, calcAttendanceWagePaise } = require('../utils/money');
+const { toNumber, toDayValue, calcAttendanceWagePaise } = require('../utils/money');
 
 function serializeSite(site) {
   return {
@@ -41,7 +41,7 @@ async function listSites({ status, search } = {}) {
       attendances: {
         select: {
           workerId: true,
-          status: true,
+          dayValue: true,
           worker: { select: { dailyWage: true } },
         },
       },
@@ -58,8 +58,8 @@ async function listSites({ status, search } = {}) {
     let wagesBig = 0n;
     const workerIds = new Set();
     for (const a of site.attendances) {
-      if (a.status !== 'ABSENT') workerIds.add(a.workerId);
-      wagesBig += calcAttendanceWagePaise(a.status, a.worker.dailyWage);
+      if (toDayValue(a.dayValue) > 0) workerIds.add(a.workerId);
+      wagesBig += calcAttendanceWagePaise(a.dayValue, a.worker.dailyWage);
     }
 
     const contractPaise = toNumber(site.contractAmount);
@@ -191,7 +191,8 @@ async function getSiteSummary(id) {
   const workerMap = new Map();
 
   for (const att of site.attendances) {
-    const earned = calcAttendanceWagePaise(att.status, att.worker.dailyWage);
+    const dayVal = toDayValue(att.dayValue);
+    const earned = calcAttendanceWagePaise(dayVal, att.worker.dailyWage);
     wagesBig += earned;
 
     if (!workerMap.has(att.workerId)) {
@@ -205,6 +206,7 @@ async function getSiteSummary(id) {
         presentDays: 0,
         halfDays: 0,
         absentDays: 0,
+        totalDaysHalves: 0,
         wagesEarnedOnSiteBig: 0n,
         lastWorkedDate: null,
       });
@@ -212,18 +214,19 @@ async function getSiteSummary(id) {
 
     const entry = workerMap.get(att.workerId);
     const dateStr = formatDateOnly(att.date);
-    if (att.status === 'PRESENT') {
-      entry.presentDays += 1;
-      if (!entry.lastWorkedDate || dateStr > entry.lastWorkedDate) {
-        entry.lastWorkedDate = dateStr;
-      }
-    } else if (att.status === 'HALF_DAY') {
-      entry.halfDays += 1;
-      if (!entry.lastWorkedDate || dateStr > entry.lastWorkedDate) {
-        entry.lastWorkedDate = dateStr;
-      }
-    } else {
+    const halves = Math.round(dayVal * 2);
+    entry.totalDaysHalves += halves;
+
+    if (dayVal === 0) {
       entry.absentDays += 1;
+    } else {
+      const fullUnits = Math.floor(dayVal);
+      const hasHalf = halves % 2 === 1 ? 1 : 0;
+      entry.presentDays += fullUnits;
+      entry.halfDays += hasHalf;
+      if (!entry.lastWorkedDate || dateStr > entry.lastWorkedDate) {
+        entry.lastWorkedDate = dateStr;
+      }
     }
     entry.wagesEarnedOnSiteBig += earned;
   }
@@ -238,7 +241,7 @@ async function getSiteSummary(id) {
     presentDays: w.presentDays,
     halfDays: w.halfDays,
     absentDays: w.absentDays,
-    totalDaysWorked: w.presentDays + w.halfDays * 0.5,
+    totalDaysWorked: w.totalDaysHalves / 2,
     wagesEarnedPaise: toNumber(w.wagesEarnedOnSiteBig),
     lastWorkedDate: w.lastWorkedDate,
   }));

@@ -531,6 +531,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get statusAbsent => 'Absent';
 
   @override
+  String get fullDayAddButton => 'Full day +1';
+
+  @override
+  String get halfDayAddButton => 'Half day +0.5';
+
+  @override
+  String dayValueTotal(String days) {
+    return '$days day';
+  }
+
+  @override
+  String get dayValueTapHint => 'Tap buttons to add';
+
+  @override
+  String todayAttendanceDaysSummary(int workers, String days) {
+    return 'Working: $workers • Total: $days day';
+  }
+
+  @override
   String get markAllPresent => 'Mark All Present';
 
   @override

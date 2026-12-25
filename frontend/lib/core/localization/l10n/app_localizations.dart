@@ -1102,6 +1102,36 @@ abstract class AppLocalizations {
   /// **'Absent'**
   String get statusAbsent;
 
+  /// No description provided for @fullDayAddButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Full day +1'**
+  String get fullDayAddButton;
+
+  /// No description provided for @halfDayAddButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Half day +0.5'**
+  String get halfDayAddButton;
+
+  /// No description provided for @dayValueTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'{days} day'**
+  String dayValueTotal(String days);
+
+  /// No description provided for @dayValueTapHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap buttons to add'**
+  String get dayValueTapHint;
+
+  /// No description provided for @todayAttendanceDaysSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Working: {workers} • Total: {days} day'**
+  String todayAttendanceDaysSummary(int workers, String days);
+
   /// No description provided for @markAllPresent.
   ///
   /// In en, this message translates to:

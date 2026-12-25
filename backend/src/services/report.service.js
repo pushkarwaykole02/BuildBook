@@ -24,7 +24,7 @@ function computeProfitReportData(sites, { from, to } = {}) {
     let periodWagesBig = 0n;
     for (const a of site.attendances) {
       const aDate = formatDateOnly(a.date);
-      const wage = calcAttendanceWagePaise(a.status, a.worker.dailyWage);
+      const wage = calcAttendanceWagePaise(a.dayValue, a.worker.dailyWage);
       lifetimeWagesBig += wage;
       if ((!from || aDate >= from) && (!to || aDate <= to)) {
         periodWagesBig += wage;
@@ -95,7 +95,7 @@ async function getProfitReport({ from, to } = {}) {
       attendances: {
         select: {
           date: true,
-          status: true,
+          dayValue: true,
           worker: { select: { dailyWage: true } },
         },
       },

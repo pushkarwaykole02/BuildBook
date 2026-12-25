@@ -58,17 +58,19 @@ class WorkerDetailScreen extends ConsumerWidget {
     }
   }
 
-  String _localizedAttendanceStatus(AppLocalizations l10n, String status) {
-    switch (status) {
-      case 'PRESENT':
-        return l10n.statusPresent;
-      case 'HALF_DAY':
-        return l10n.statusHalfDay;
-      case 'ABSENT':
-        return l10n.statusAbsent;
-      default:
-        return status;
-    }
+  String _formatDayValue(double dayValue) {
+    final snapped = (dayValue * 2).round() / 2;
+    return snapped % 1 == 0
+        ? snapped.toInt().toString()
+        : snapped.toStringAsFixed(1);
+  }
+
+  String _localizedAttendanceBadge(AppLocalizations l10n, double dayValue) {
+    final snapped = (dayValue * 2).round() / 2;
+    if (snapped <= 0) return l10n.statusAbsent;
+    if (snapped == 0.5) return l10n.statusHalfDay;
+    if (snapped == 1.0) return l10n.statusPresent;
+    return l10n.dayValueTotal(_formatDayValue(snapped));
   }
 
   String _localizedPaymentType(AppLocalizations l10n, String type) {
@@ -575,12 +577,12 @@ class WorkerDetailScreen extends ConsumerWidget {
                                     i == detail.recentAttendance.length - 1;
                                 Color badgeBg = AppColors.successContainer;
                                 Color badgeFg = AppColors.onSuccessContainer;
-                                if (a.status == 'HALF_DAY') {
-                                  badgeBg = AppColors.warningContainer;
-                                  badgeFg = AppColors.onWarningContainer;
-                                } else if (a.status == 'ABSENT') {
+                                if (a.dayValue <= 0) {
                                   badgeBg = AppColors.errorContainer;
                                   badgeFg = AppColors.onErrorContainer;
+                                } else if (a.dayValue == 0.5) {
+                                  badgeBg = AppColors.warningContainer;
+                                  badgeFg = AppColors.onWarningContainer;
                                 }
                                 return Column(
                                   children: [
@@ -620,9 +622,9 @@ class WorkerDetailScreen extends ConsumerWidget {
                                               borderRadius: AppRadius.fullAll,
                                             ),
                                             child: Text(
-                                              _localizedAttendanceStatus(
+                                              _localizedAttendanceBadge(
                                                 l10n,
-                                                a.status,
+                                                a.dayValue,
                                               ),
                                               style: AppTypography.labelSm
                                                   .copyWith(color: badgeFg),

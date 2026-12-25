@@ -137,7 +137,7 @@ async function main() {
             workerId: worker.id,
             siteId: site.id,
             date: dt,
-            status: 'PRESENT',
+            dayValue: 1,
           },
         });
         addedDays += 1;

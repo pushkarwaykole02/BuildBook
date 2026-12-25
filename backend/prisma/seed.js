@@ -158,12 +158,12 @@ async function main() {
     const date = daysAgoDate(d);
     // Workers 0, 1, 3 on Site 1; Workers 2, 4, 5 on Site 2
     attendanceRows.push(
-      { workerId: workers[0].id, siteId: site1.id, date, status: d === 2 ? 'HALF_DAY' : 'PRESENT' },
-      { workerId: workers[1].id, siteId: site1.id, date, status: d === 4 ? 'ABSENT' : 'PRESENT' },
-      { workerId: workers[3].id, siteId: site1.id, date, status: d === 1 ? 'ABSENT' : 'PRESENT' },
-      { workerId: workers[2].id, siteId: site2.id, date, status: 'PRESENT' },
-      { workerId: workers[4].id, siteId: site2.id, date, status: d === 3 ? 'HALF_DAY' : 'PRESENT' },
-      { workerId: workers[5].id, siteId: site2.id, date, status: d === 0 ? 'HALF_DAY' : 'PRESENT' }
+      { workerId: workers[0].id, siteId: site1.id, date, dayValue: d === 2 ? 0.5 : 1 },
+      { workerId: workers[1].id, siteId: site1.id, date, dayValue: d === 4 ? 0 : 1 },
+      { workerId: workers[3].id, siteId: site1.id, date, dayValue: d === 1 ? 0 : 1 },
+      { workerId: workers[2].id, siteId: site2.id, date, dayValue: 1 },
+      { workerId: workers[4].id, siteId: site2.id, date, dayValue: d === 3 ? 0.5 : 1 },
+      { workerId: workers[5].id, siteId: site2.id, date, dayValue: d === 0 ? 0.5 : 1 }
     );
   }
 
@@ -171,9 +171,9 @@ async function main() {
   for (let d = 20; d >= 15; d--) {
     const date = daysAgoDate(d);
     attendanceRows.push(
-      { workerId: workers[0].id, siteId: site3.id, date, status: 'PRESENT' },
-      { workerId: workers[1].id, siteId: site3.id, date, status: 'PRESENT' },
-      { workerId: workers[3].id, siteId: site3.id, date, status: 'PRESENT' }
+      { workerId: workers[0].id, siteId: site3.id, date, dayValue: 1 },
+      { workerId: workers[1].id, siteId: site3.id, date, dayValue: 1 },
+      { workerId: workers[3].id, siteId: site3.id, date, dayValue: 1 }
     );
   }
 
